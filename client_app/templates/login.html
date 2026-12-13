@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Leave Management{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-md-5 col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h4 mb-3">Employee sign in</h1>
+        <form id="loginForm">
+          <div class="mb-3"><label class="form-label" for="email">Email</label><input class="form-control" id="email" type="email" required></div>
+          <div class="mb-3"><label class="form-label" for="password">Password</label><input class="form-control" id="password" type="password" required></div>
+          <button class="btn btn-primary w-100" type="submit">Sign in</button>
+        </form>
+        <p class="text-muted small mt-3 mb-0">Use one of the demo accounts listed in README.md.</p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+$('#loginForm').on('submit', function(event) {
+  event.preventDefault();
+  const button = $(this).find('button[type=submit]');
+  button.prop('disabled', true).text('Signing in…');
+  $.ajax({
+    url:'/client/login', method:'POST', contentType:'application/json',
+    data:JSON.stringify({email:$('#email').val(), password:$('#password').val()})
+  }).done(() => window.location='/dashboard')
+    .fail(function(xhr) {
+      if (xhr.status === 401) {
+        const message = xhr.responseJSON && xhr.responseJSON.message
+          ? xhr.responseJSON.message : 'Invalid email or password.';
+        showMessage(message, 'danger');
+      } else {
+        apiError(xhr);
+      }
+    })
+    .always(() => button.prop('disabled', false).text('Sign in'));
+});
+</script>
+{% endblock %}
