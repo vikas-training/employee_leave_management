@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ status }} leave requests · Leave Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ status }} leave requests</h1>
+    <p class="text-muted mb-0">{% if user.role == 'Admin' %}Requests from all employees.{% else %}Your requests with this status.{% endif %}</p>
+  </div>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-outline-primary">Back to dashboard</a>
+</div>
+<div class="card">
+  <div class="card-body">
+    {% if leaves %}
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>{% if user.role == 'Admin' %}<th>Employee ID</th><th>Employee</th>{% endif %}<th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Admin comment</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="requestRows">
+          {% for leave in leaves %}
+          <tr class="request-row">
+            {% if user.role == 'Admin' %}<td>{{ leave.employee_id }}</td><td>{{ leave.employee_name }}</td>{% endif %}
+            <td>{{ leave.leave_type }}</td>
+            <td>{{ leave.start_date }} to {{ leave.end_date }}</td>
+            <td>{{ leave.reason }}</td>
+            <td><span class="badge text-bg-{{ 'success' if status == 'Approved' else 'danger' if status == 'Rejected' else 'warning' }}">{{ status }}</span></td>
+            <td>{{ leave.admin_comment or '—' }}</td>
+            <td>
+              {% if user.role == 'Employee' and status == 'Pending' %}
+              <a href="{{ url_for('edit_leave_page', leave_id=leave.id) }}" class="btn btn-sm btn-outline-primary">Edit</a>
+              <button type="button" class="btn btn-sm btn-outline-danger cancel-button" data-id="{{ leave.id }}">Cancel</button>
+              {% elif user.role == 'Admin' and status == 'Pending' %}
+              <a href="{{ url_for('decide_leave_page', leave_id=leave.id) }}" class="btn btn-sm btn-outline-primary">Approve / Reject</a>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-muted mb-0">No {{ status|lower }} leave requests found.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+$(document).on('click','.cancel-button',function() {
+  const button=$(this).prop('disabled',true), id=$(this).data('id');
+  $.ajax({url:'/client/leaves/'+id,method:'DELETE',headers:{'X-CSRF-Token':csrfToken}})
+    .done(()=>removeRequestRow(button, 'Request cancelled.')).fail(apiError).always(()=>button.prop('disabled',false));
+});
+function removeRequestRow(button, message) {
+  button.closest('tr').remove();
+  showMessage(message);
+  if (!$('#requestRows .request-row').length) {
+    const columnCount = {{ 8 if user.role == 'Admin' else 7 }};
+    $('#requestRows').append($('<tr>').append(
+      $('<td>').attr('colspan', columnCount).addClass('text-muted').text('No {{ status|lower }} leave requests found.')
+    ));
+  }
+}
+</script>
+{% endblock %}
