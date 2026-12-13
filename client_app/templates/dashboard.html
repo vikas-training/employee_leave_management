@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Leave Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <div><h1 class="h3 mb-1">Dashboard</h1><p class="text-muted mb-0">Track and manage leave requests.</p></div>
+  <button id="refreshButton" class="btn btn-outline-primary">Refresh</button>
+</div>
+<div class="row g-3 mb-4" id="summaryCards">
+  <div class="col-md-4"><a class="summary-card summary-filter text-decoration-none" href="{{ url_for('requests_page', status='Pending') }}"><span>Pending</span><strong id="pendingCount">0</strong><span class="visually-hidden">View pending requests</span></a></div>
+  <div class="col-md-4"><a class="summary-card summary-filter text-decoration-none" href="{{ url_for('requests_page', status='Approved') }}"><span>Approved</span><strong id="approvedCount">0</strong><span class="visually-hidden">View approved requests</span></a></div>
+  <div class="col-md-4"><a class="summary-card summary-filter text-decoration-none" href="{{ url_for('requests_page', status='Rejected') }}"><span>Rejected</span><strong id="rejectedCount">0</strong><span class="visually-hidden">View rejected requests</span></a></div>
+</div>
+{% if user.role == 'Employee' %}
+<div class="card mb-4"><div class="card-body">
+  <h2 class="h5">New leave request</h2>
+  <form id="leaveForm" class="row g-3">
+    <div class="col-md-4"><label class="form-label">Leave type</label><select id="leaveType" class="form-select" required><option value="">Choose</option><option>Annual</option><option>Sick</option><option>Casual</option><option>Unpaid</option></select></div>
+    <div class="col-md-4"><label class="form-label">Start date</label><input id="startDate" type="date" class="form-control" required></div>
+    <div class="col-md-4"><label class="form-label">End date</label><input id="endDate" type="date" class="form-control" required></div>
+    <div class="col-12"><label class="form-label">Reason</label><textarea id="reason" class="form-control" rows="2" maxlength="500" required></textarea></div>
+    <div class="col-12"><button class="btn btn-primary" type="submit">Submit request</button></div>
+  </form>
+</div></div>
+{% else %}
+<div class="card mb-4"><div class="card-body">
+  <h2 class="h5">All employee requests</h2>
+  <div class="row g-3">
+    <div class="col-md-3"><label for="statusFilter" class="form-label">Status</label><select id="statusFilter" class="form-select"><option value="">All statuses</option><option>Pending</option><option>Approved</option><option>Rejected</option></select></div>
+    <div class="col-md-3"><label for="employeeFilter" class="form-label">Employee ID</label><input id="employeeFilter" class="form-control" type="number" min="1" placeholder="Employee ID"></div>
+    <div class="col-md-3"><label for="startDateFilter" class="form-label">From start date</label><input id="startDateFilter" class="form-control" type="date"></div>
+    <div class="col-md-3"><label for="endDateFilter" class="form-label">Through end date</label><input id="endDateFilter" class="form-control" type="date"></div>
+    <div class="col-12"><button id="applyFilter" class="btn btn-outline-primary">Apply filters</button><button id="clearFilter" class="btn btn-outline-secondary ms-2" type="button">Clear</button></div>
+  </div>
+</div></div>
+{% endif %}
+<div class="card" id="leaveRequests"><div class="card-body">
+  <h2 class="h5">Leave requests</h2>
+  <div id="loading" class="text-muted small mb-2" hidden>Loading requests…</div>
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr>{% if user.role == 'Admin' %}<th>Employee ID</th><th>Employee</th>{% endif %}<th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Admin comment</th><th>Actions</th></tr></thead>
+    <tbody id="leaveRows"><tr><td colspan="{{ 8 if user.role == 'Admin' else 7 }}" class="text-muted">Loading…</td></tr></tbody>
+  </table></div>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const userRole = {{ user.role|tojson }};
+let currentLeaves = [];
+const today = new Date().toISOString().slice(0, 10);
+$('#startDate,#endDate').attr('min', today);
+$('#startDate').on('change', function() {
+  $('#endDate').attr('min', $(this).val() || today);
+});
+function safeCell(value) { return $('<td>').text(value == null ? '—' : value); }
+function loadLeaves() {
+  $('#loading').prop('hidden', false);
+  const params = {};
+  if (userRole === 'Admin') {
+    if ($('#employeeFilter').val()) params.employee_id = $('#employeeFilter').val();
+    if ($('#startDateFilter').val()) params.start_date = $('#startDateFilter').val();
+    if ($('#endDateFilter').val()) params.end_date = $('#endDateFilter').val();
+  }
+  $.getJSON('/client/leaves', params).done(function(data) {
+    const allLeaves = data.leaves || [];
+    const statusFilter = userRole === 'Admin' ? $('#statusFilter').val() : '';
+    currentLeaves = statusFilter ? allLeaves.filter(x => x.status === statusFilter) : allLeaves;
+    $('#pendingCount').text(allLeaves.filter(x=>x.status==='Pending').length);
+    $('#approvedCount').text(allLeaves.filter(x=>x.status==='Approved').length);
+    $('#rejectedCount').text(allLeaves.filter(x=>x.status==='Rejected').length);
+    const body = $('#leaveRows').empty();
+    if (!currentLeaves.length) {
+      body.append($('<tr>').append($('<td colspan="' + (userRole === 'Admin' ? '8' : '7') + '">').addClass('text-muted').text('No leave requests found.')));
+      return;
+    }
+    currentLeaves.forEach(function(item) {
+      const row = $('<tr>');
+      if (userRole === 'Admin') {
+        row.append(safeCell(item.employee_id));
+        row.append(safeCell(item.employee_name));
+      }
+      row.append(safeCell(item.leave_type));
+      row.append(safeCell(item.start_date + ' to ' + item.end_date));
+      row.append(safeCell(item.reason));
+      row.append($('<td>').append($('<span>').addClass('badge text-bg-' + (item.status==='Approved'?'success':item.status==='Rejected'?'danger':'warning')).text(item.status)));
+      row.append(safeCell(item.admin_comment));
+      const actions = $('<td>');
+      if (userRole === 'Admin') {
+        actions.append($('<a>').addClass('btn btn-sm btn-outline-primary me-1').attr('href','/employees/'+item.employee_id+'/history').text('View history'));
+      }
+      if (userRole === 'Employee' && item.status === 'Pending') {
+        actions.append($('<a>').addClass('btn btn-sm btn-outline-primary me-1').attr('href','/leaves/'+item.id+'/edit').text('Edit'));
+        actions.append($('<button>').addClass('btn btn-sm btn-outline-danger cancel-button').attr('data-id',item.id).text('Cancel'));
+      }
+      if (userRole === 'Admin' && item.status === 'Pending') {
+        actions.append($('<a>').addClass('btn btn-sm btn-success me-1').attr('href','/leaves/'+item.id+'/decision').text('Approve / Reject'));
+      }
+      row.append(actions); body.append(row);
+    });
+  }).fail(apiError).always(() => $('#loading').prop('hidden', true));
+}
+$('#leaveForm').on('submit', function(event) {
+  event.preventDefault();
+  const button = $(this).find('button[type=submit]').prop('disabled', true);
+  $.ajax({
+    url:'/client/leaves', method:'POST', contentType:'application/json',
+    headers:{'X-CSRF-Token':csrfToken},
+    data:JSON.stringify({leave_type:$('#leaveType').val(),start_date:$('#startDate').val(),end_date:$('#endDate').val(),reason:$('#reason').val()})
+  }).done(function() {
+    showMessage('Leave request submitted.');
+    $('#leaveForm')[0].reset();
+    loadLeaves();
+  })
+    .fail(apiError).always(() => button.prop('disabled', false));
+});
+$(document).on('click','.cancel-button',function() {
+  const id=$(this).data('id'); const button=$(this).prop('disabled',true);
+  $.ajax({url:'/client/leaves/'+id,method:'DELETE',headers:{'X-CSRF-Token':csrfToken}})
+    .done(()=>{showMessage('Request cancelled.');loadLeaves();}).fail(apiError).always(()=>button.prop('disabled',false));
+});
+$('#refreshButton,#applyFilter').on('click',loadLeaves);
+$('#clearFilter').on('click', function() {
+  $('#statusFilter,#employeeFilter,#startDateFilter,#endDateFilter').val('');
+  loadLeaves();
+});
+loadLeaves();
+</script>
+{% endblock %}
