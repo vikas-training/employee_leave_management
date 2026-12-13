@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ employee_name }} history · Leave Management{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ employee_name }} leave history</h1>
+    <p class="text-muted mb-0">Employee ID {{ employee_id }} · {{ status or 'All statuses' }}</p>
+  </div>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-outline-primary">Back to dashboard</a>
+</div>
+<div class="card mb-3">
+  <div class="card-body">
+    <form method="get" class="row g-3 align-items-end">
+      <div class="col-md-4">
+        <label for="historyStatus" class="form-label">Status</label>
+        <select id="historyStatus" name="status" class="form-select">
+          <option value="" {% if not status %}selected{% endif %}>All statuses</option>
+          {% for option in ["Pending", "Approved", "Rejected"] %}
+          <option value="{{ option }}" {% if status == option %}selected{% endif %}>{{ option }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-8">
+        <button type="submit" class="btn btn-outline-primary">Apply filter</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="card">
+  <div class="card-body">
+    {% if leaves %}
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr><th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Admin comment</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for leave in leaves %}
+          <tr>
+            <td>{{ leave.leave_type }}</td>
+            <td>{{ leave.start_date }} to {{ leave.end_date }}</td>
+            <td>{{ leave.reason }}</td>
+            <td><span class="badge text-bg-{{ 'success' if leave.status == 'Approved' else 'danger' if leave.status == 'Rejected' else 'warning' }}">{{ leave.status }}</span></td>
+            <td>{{ leave.admin_comment or '—' }}</td>
+            <td>
+              {% if leave.status == 'Pending' %}
+              <a href="{{ url_for('decide_leave_page', leave_id=leave.id) }}" class="btn btn-sm btn-outline-primary">Approve / Reject</a>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-muted mb-0">No leave requests found for this employee.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
