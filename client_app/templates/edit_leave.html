@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Edit leave request · Leave Management{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <h1 class="h3 mb-1">Edit leave request</h1>
+  <p class="text-muted mb-0">Only pending requests can be edited. Dates must be today or later and cannot overlap another pending or approved request.</p>
+</div>
+<div class="card">
+  <div class="card-body">
+    <form id="editLeaveForm" class="row g-3">
+      <div class="col-md-4">
+        <label for="leaveType" class="form-label">Leave type</label>
+        <select id="leaveType" name="leave_type" class="form-select" required>
+          <option value="">Choose</option>
+          {% for leave_type in ["Annual", "Sick", "Casual", "Unpaid"] %}
+          <option value="{{ leave_type }}" {% if leave.leave_type == leave_type %}selected{% endif %}>{{ leave_type }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label for="startDate" class="form-label">Start date</label>
+        <input id="startDate" name="start_date" type="date" class="form-control" value="{{ leave.start_date }}" required>
+      </div>
+      <div class="col-md-4">
+        <label for="endDate" class="form-label">End date</label>
+        <input id="endDate" name="end_date" type="date" class="form-control" value="{{ leave.end_date }}" required>
+      </div>
+      <div class="col-12">
+        <label for="reason" class="form-label">Reason</label>
+        <textarea id="reason" name="reason" class="form-control" rows="3" maxlength="500" required>{{ leave.reason }}</textarea>
+      </div>
+      <div class="col-12">
+        <button type="submit" class="btn btn-primary">Save changes</button>
+        <a href="{{ url_for('requests_page', status='Pending') }}" class="btn btn-outline-secondary ms-2">Back to pending requests</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const today = new Date().toISOString().slice(0, 10);
+$('#startDate,#endDate').attr('min', today);
+$('#startDate').on('change', function() {
+  $('#endDate').attr('min', $(this).val() || today);
+});
+$('#editLeaveForm').on('submit', function(event) {
+  event.preventDefault();
+  const form = $(this);
+  const button = form.find('button[type=submit]');
+  button.prop('disabled', true).text('Saving…');
+  $.ajax({
+    url: '/client/leaves/{{ leave.id }}',
+    method: 'PATCH',
+    contentType: 'application/json',
+    headers: {'X-CSRF-Token': csrfToken},
+    data: JSON.stringify({
+      leave_type: $('#leaveType').val(),
+      start_date: $('#startDate').val(),
+      end_date: $('#endDate').val(),
+      reason: $('#reason').val()
+    })
+  }).done(function() {
+    showMessage('Leave request updated.');
+  }).fail(apiError).always(function() {
+    button.prop('disabled', false).text('Save changes');
+  });
+});
+</script>
+{% endblock %}
